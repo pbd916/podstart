@@ -33,6 +33,7 @@ podstart only reads: `get` on pods and `list` on events, in the pod's namespace.
 ## Limits
 
 - Kubernetes records conditions and kubelet events to the second, so a step shorter than a second shows as `0s`.
+- Each time comes from the clock of whoever recorded it: the API server, the scheduler, the node's kubelet, and this machine for a pod that is not ready. A clock that is behind the others puts its steps before `0s`, or out of order.
 - Events expire after an hour by default. Past that, only the pod's conditions are left.
 - A condition keeps only its latest transition. For a pod that has restarted or gone unready since it started, the cascade ends at its latest readiness.
 

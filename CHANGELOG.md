@@ -30,3 +30,6 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 - **Plugin.** Control characters in an event's text become spaces, so that an
   event cannot send an escape sequence to the terminal.
+- **Plugin.** Every bar fits the chart, so that a step dated before the pod's
+  creation or after the end, by a clock that is off or by whoever wrote the
+  event, cannot crash the plugin or exhaust its memory.
