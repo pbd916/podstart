@@ -35,6 +35,7 @@ podstart only reads: `get` on pods and `list` on events, in the pod's namespace.
 - Kubernetes records conditions and kubelet events to the second, so a step shorter than a second shows as `0s`.
 - Events expire after an hour by default. Past that, only the pod's conditions are left.
 - A condition keeps only its latest transition. For a pod that has restarted or gone unready since it started, the cascade ends at its latest readiness.
+- A kubeconfig that logs in through the legacy `oidc` auth-provider fails with `no Auth Provider found for name "oidc"`: that provider writes refreshed tokens back to the kubeconfig, and podstart never writes it. An exec credential plugin, such as kubelogin, works.
 
 ## Contributing
 
