@@ -171,3 +171,45 @@ func TestRenderKeepsEscapeSequencesFromTheTerminal(t *testing.T) {
 		t.Errorf("the message's text is lost: %q", got)
 	}
 }
+
+func TestRenderKeepsBarsWithinTheChart(t *testing.T) {
+	// The API server, the scheduler, each kubelet and this machine each stamp
+	// some of the times with their own clock, and whoever writes an event
+	// chooses its time: a step may fall before the pod's creation or after
+	// the end of the chart.
+	scheduled := condition(corev1.PodScheduled, corev1.ConditionTrue, 0)
+	tests := []struct {
+		name   string
+		pod    *corev1.Pod
+		events []corev1.Event
+		now    time.Time
+	}{{
+		name: "a node clock behind the control plane",
+		pod: newPod("web-0", 0, 1, scheduled,
+			condition(corev1.PodInitialized, corev1.ConditionTrue, -2),
+			condition(corev1.PodReady, corev1.ConditionTrue, 1),
+		),
+		now: t0.Add(time.Minute),
+	}, {
+		name:   "a local clock behind the cluster",
+		pod:    newPod("web-0", 0, 1, scheduled),
+		events: []corev1.Event{event("Pulling", "spec.containers{app}", 3)},
+		now:    t0.Add(time.Second),
+	}, {
+		name:   "an event dated a day ahead",
+		pod:    newPod("web-0", 0, 1, scheduled),
+		events: []corev1.Event{event("Pulling", "spec.containers{app}", 24*60*60)},
+		now:    t0.Add(10 * time.Second),
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			render(&out, tt.pod, tt.events, tt.now)
+			for line := range strings.Lines(out.String()) {
+				if n := strings.Count(line, "█"); n > barWidth {
+					t.Errorf("a bar of %d blocks, in a chart %d wide", n, barWidth)
+				}
+			}
+		})
+	}
+}
