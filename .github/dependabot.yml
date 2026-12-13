@@ -1,0 +1,62 @@
+---
+# Whatever is followed here with another ecosystem than github-actions lives
+# outside .github/. Dependabot finds the updates there, but its service
+# refuses to open their pull requests.
+version: 2
+
+updates:
+  # client-go and the rest, and the tools in go.mod's tool lines.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build(deps)
+    groups:
+      # client-go, api and apimachinery are released together and only build
+      # together.
+      kubernetes:
+        patterns: ['k8s.io/*', 'sigs.k8s.io/*']
+      tools:
+        patterns: ['honnef.co/go/tools', 'golang.org/x/vuln']
+    cooldown:
+      default-days: 7
+
+  # Actions are pinned to a commit SHA. Dependabot moves the SHA and the
+  # version comment together, in the workflows and in the local actions.
+  - package-ecosystem: github-actions
+    directories: ['/', '/ci/actions/*']
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: Europe/Paris
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ['*']
+    cooldown:
+      default-days: 7
+
+  # actionlint and zizmor run as local Docker actions, so that their image,
+  # pinned by tag and digest in each Dockerfile, is something Dependabot can
+  # follow. Go's version rides along the same way, in ci/actions/setup-go.
+  - package-ecosystem: docker
+    directories: ['/ci/actions/*']
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: Europe/Paris
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      images:
+        patterns: ['*']
+    cooldown:
+      default-days: 7

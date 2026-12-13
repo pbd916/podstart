@@ -1,0 +1,101 @@
+---
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or pull request makes the older run pointless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Format, vet, lint, test and audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # zizmor prefers the newer `$/` self-repository syntax; actionlint 1.7.12
+      # rejects it. Keep `./` until actionlint supports it.
+      - uses: ./ci/actions/setup-go # zizmor: ignore[self-repository]
+      - name: Format, vet, lint and test
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+          go tool staticcheck ./...
+          go test ./...
+      # Known vulnerabilities in what the code actually calls, Go's own included.
+      - run: go tool govulncheck ./...
+      - run: go mod tidy -diff
+
+  e2e:
+    name: Through kubectl, against a kind cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./ci/actions/setup-go # zizmor: ignore[self-repository]
+      # kind, its Kubernetes and kubectl, at the versions this release pins.
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+      # An init container, so that real events show the order the unit tests
+      # assume: the init container, then Initialized, then the app.
+      - name: Start a pod
+        run: |
+          kubectl apply -f - <<'EOF'
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: web
+          spec:
+            initContainers:
+              # Given -v, pause prints its version and exits.
+              - name: init
+                image: registry.k8s.io/pause:3.10
+                args: [-v]
+            containers:
+              - name: app
+                image: registry.k8s.io/pause:3.10
+          EOF
+      # kubectl runs any kubectl-* program on the PATH as a plugin.
+      - name: Build the plugin
+        run: |
+          go build -o "$RUNNER_TEMP/bin/kubectl-podstart" ./cmd/kubectl-podstart
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Read the pod's cascade
+        run: |
+          kubectl wait --for=condition=Ready pod/web --timeout=2m
+          out="$RUNNER_TEMP/out"
+          kubectl podstart web > "$out"
+          cat "$out"
+          head -n 1 "$out" | grep -E '^web  ready in [0-9]'
+          # Its events were found by the pod's UID, and sorted with its conditions.
+          order=$(grep -oE 'Started init|Initialized|Started app' "$out" | paste -sd ' ')
+          test "$order" = 'Started init Initialized Started app'
+          tail -n 1 "$out" | grep -E '^ +[0-9a-z.]+  Ready '
+      - name: Fail on a pod that does not exist
+        run: |
+          if kubectl podstart nope 2> "$RUNNER_TEMP/err"; then exit 1; fi
+          grep 'pods "nope" not found' "$RUNNER_TEMP/err"
+
+  workflows:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both tools run from images pinned in ci/actions/*/Dockerfile, which
+      # Dependabot keeps current.
+      - uses: ./ci/actions/actionlint # zizmor: ignore[self-repository]
+      - uses: ./ci/actions/zizmor # zizmor: ignore[self-repository]

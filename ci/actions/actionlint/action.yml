@@ -1,0 +1,9 @@
+---
+name: actionlint
+description: >-
+  Lints the workflows: syntax, expressions, and the shell scripts inside run
+  steps. The version is the image pinned in the Dockerfile next to this file.
+runs:
+  using: docker
+  image: Dockerfile
+  args: ['-color']

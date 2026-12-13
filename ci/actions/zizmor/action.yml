@@ -1,0 +1,12 @@
+---
+name: zizmor
+description: >-
+  Audits the workflows and actions for security problems: injection through
+  untrusted input, credentials left behind, unpinned references. Findings fail
+  the step and show as annotations; nothing is uploaded. The version is the
+  image pinned in the Dockerfile next to this file.
+runs:
+  using: docker
+  image: Dockerfile
+  args:
+    ['--offline', '--format=github', '.github/workflows', '.github/dependabot.yml', 'ci/actions']
