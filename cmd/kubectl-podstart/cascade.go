@@ -101,9 +101,14 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 		}
 	}
 	total := max(end.Sub(start), 1)
-	width := 0
-	for _, s := range steps {
+	// The first column shows when each step but the last ended. Five characters
+	// hold any time under ten minutes, so that most startups share one layout.
+	width, clock := 0, 5
+	for i, s := range steps {
 		width = max(width, utf8.RuneCountInString(s.label))
+		if i < len(steps)-1 {
+			clock = max(clock, len(s.at.Sub(start).String()))
+		}
 	}
 
 	fmt.Fprintf(w, "%s  %s %s\n", pod.Name, head, end.Sub(start))
@@ -120,7 +125,7 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 		if s.message != "" {
 			bar += "  " + printable(s.message)
 		}
-		fmt.Fprintf(w, "  %5s  %-*s  %s\n", prev.Sub(start), width, printable(s.label), bar)
+		fmt.Fprintf(w, "  %*s  %-*s  %s\n", clock, prev.Sub(start), width, printable(s.label), bar)
 		prev = s.at
 	}
 }
