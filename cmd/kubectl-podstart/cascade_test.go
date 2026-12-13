@@ -144,6 +144,32 @@ func TestRender(t *testing.T) {
      0s  example.com/load-balancer  ▏
      0s  Ready                      ▏
 `,
+	}, {
+		name: "a pull past ten minutes",
+		pod: newPod("slow-0", 0, 1,
+			condition(corev1.PodScheduled, yes, 0),
+			condition(corev1.PodInitialized, yes, 0),
+			condition(corev1.PodReadyToStartContainers, yes, 1),
+			condition(corev1.ContainersReady, yes, 760),
+			condition(corev1.PodReady, yes, 760),
+		),
+		events: []corev1.Event{
+			event("Pulling", app, 1),
+			event("Pulled", app, 750),
+			event("Created", app, 750),
+			event("Started", app, 750),
+		},
+		want: `slow-0  ready in 12m40s
+      0s  PodScheduled               ▏
+      0s  Initialized                ▏
+      0s  PodReadyToStartContainers  ▏ 1s
+      1s  Pulling                    ▏
+      1s  Pulled                     █████████████████████████████ 12m29s
+  12m30s  Created                    ▏
+  12m30s  Started                    ▏
+  12m30s  ContainersReady            ▏ 10s
+  12m40s  Ready                      ▏
+`,
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
