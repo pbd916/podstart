@@ -1,0 +1,70 @@
+// Command kubectl-podstart shows a pod's startup cascade: each step between
+// its creation and the moment it was ready, and how long it took.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/spf13/pflag"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	overrides := &clientcmd.ConfigOverrides{}
+	flags := pflag.NewFlagSet("kubectl podstart", pflag.ExitOnError)
+	flags.Usage = func() {
+		fmt.Fprintln(os.Stderr, "Usage: kubectl podstart POD [flags]")
+		flags.PrintDefaults()
+	}
+	flags.StringVar(&rules.ExplicitPath, "kubeconfig", "", "Path to the kubeconfig file to use for CLI requests.")
+	// The same flags as kubectl's own: -n, --context, --as, --request-timeout...
+	clientcmd.BindOverrideFlags(overrides, flags, clientcmd.RecommendedConfigOverrideFlags(""))
+	_ = flags.Parse(args) // ExitOnError: never returns an error
+	if flags.NArg() != 1 {
+		return errors.New("expected a pod name, e.g. kubectl podstart openbao-0")
+	}
+
+	config := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
+	namespace, _, err := config.Namespace()
+	if err != nil {
+		return err
+	}
+	rest, err := config.ClientConfig()
+	if err != nil {
+		return err
+	}
+	client, err := kubernetes.NewForConfig(rest)
+	if err != nil {
+		return err
+	}
+
+	ctx := context.Background()
+	pod, err := client.CoreV1().Pods(namespace).Get(ctx, flags.Arg(0), metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	// By UID, not name: a StatefulSet's new pod reuses the old one's name.
+	events, err := client.CoreV1().Events(namespace).List(ctx, metav1.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("involvedObject.uid", string(pod.UID)).String(),
+	})
+	if err != nil {
+		return err
+	}
+	render(os.Stdout, pod, events.Items, time.Now())
+	return nil
+}
