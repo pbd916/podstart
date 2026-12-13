@@ -23,6 +23,8 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
   push and pull request, runs the plugin through `kubectl` against a kind
   cluster, and lints the workflows. Dependabot follows the Go modules, the
   actions, the linters and Go itself.
+- **Pipeline.** CI fails when the unit tests cover less than the README's
+  coverage badge says.
 - **Repo.** A licence, a contribution guide, a security policy, issue and pull
   request templates, and the rules for coding agents.
 
