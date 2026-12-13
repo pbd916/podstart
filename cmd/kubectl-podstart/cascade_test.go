@@ -1,0 +1,173 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+var t0 = time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+
+func at(seconds int) metav1.Time {
+	return metav1.NewTime(t0.Add(time.Duration(seconds) * time.Second))
+}
+
+func newPod(name string, initContainers, containers int, conditions ...corev1.PodCondition) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: name, CreationTimestamp: at(0)},
+		Spec: corev1.PodSpec{
+			InitContainers: make([]corev1.Container, initContainers),
+			Containers:     make([]corev1.Container, containers),
+		},
+		Status: corev1.PodStatus{Conditions: conditions},
+	}
+}
+
+func condition(kind corev1.PodConditionType, status corev1.ConditionStatus, seconds int) corev1.PodCondition {
+	return corev1.PodCondition{Type: kind, Status: status, LastTransitionTime: at(seconds)}
+}
+
+func event(reason, fieldPath string, seconds int) corev1.Event {
+	return corev1.Event{
+		Reason:         reason,
+		Type:           corev1.EventTypeNormal,
+		FirstTimestamp: at(seconds),
+		InvolvedObject: corev1.ObjectReference{FieldPath: fieldPath},
+	}
+}
+
+func TestRender(t *testing.T) {
+	const (
+		app     = "spec.containers{app}"
+		migrate = "spec.initContainers{migrate}"
+		yes, no = corev1.ConditionTrue, corev1.ConditionFalse
+	)
+	scheduled := corev1.Event{Reason: "Scheduled", EventTime: metav1.NewMicroTime(t0.Add(400 * time.Millisecond))}
+	backOff := event("BackOff", app, 5)
+	backOff.Type, backOff.Message = corev1.EventTypeWarning, "Back-off restarting failed container app in pod api-0_default"
+
+	tests := []struct {
+		name   string
+		pod    *corev1.Pod
+		events []corev1.Event
+		want   string
+	}{{
+		name: "ready, and nothing after it",
+		// Conditions in the kubelet's order, not the cascade's.
+		pod: newPod("web-0", 0, 1,
+			condition(corev1.PodReadyToStartContainers, yes, 1),
+			condition(corev1.PodInitialized, yes, 0),
+			condition(corev1.PodReady, yes, 3),
+			condition(corev1.ContainersReady, yes, 3),
+			condition(corev1.PodScheduled, yes, 0),
+		),
+		events: []corev1.Event{
+			scheduled,
+			event("Pulling", app, 1),
+			event("Pulled", app, 3),
+			event("Created", app, 3),
+			event("Started", app, 3),
+			event("Killing", app, 9),
+		},
+		want: `web-0  ready in 3s
+     0s  PodScheduled               ▏
+     0s  Initialized                ▏
+     0s  PodReadyToStartContainers  ██████████ 1s
+     1s  Pulling                    ▏
+     1s  Pulled                     ████████████████████ 2s
+     3s  Created                    ▏
+     3s  Started                    ▏
+     3s  ContainersReady            ▏
+     3s  Ready                      ▏
+`,
+	}, {
+		name: "crash loop behind an init container",
+		pod: newPod("api-0", 1, 1,
+			condition(corev1.PodReadyToStartContainers, yes, 1),
+			condition(corev1.PodInitialized, yes, 2),
+			condition(corev1.PodReady, no, 0),
+			condition(corev1.ContainersReady, no, 0),
+			condition(corev1.PodScheduled, yes, 0),
+		),
+		events: []corev1.Event{
+			event("Pulled", migrate, 1),
+			event("Created", migrate, 1),
+			event("Started", migrate, 2),
+			event("Pulled", app, 2),
+			event("Created", app, 2),
+			event("Started", app, 2),
+			backOff,
+		},
+		want: `api-0  not ready after 10s
+     0s  PodScheduled               ▏
+     0s  PodReadyToStartContainers  ███ 1s
+     1s  Pulled migrate             ▏
+     1s  Created migrate            ▏
+     1s  Started migrate            ███ 1s
+     2s  Initialized                ▏
+     2s  Pulled app                 ▏
+     2s  Created app                ▏
+     2s  Started app                ▏
+     2s  BackOff app                █████████ 3s  Back-off restarting failed container app in pod api-0_default
+`,
+	}, {
+		name: "all in one second, behind a readiness gate",
+		// The gate's controller adds its condition last, after Ready.
+		pod: newPod("gate-0", 0, 1,
+			condition(corev1.PodReadyToStartContainers, yes, 0),
+			condition(corev1.PodInitialized, yes, 0),
+			condition(corev1.PodReady, yes, 0),
+			condition(corev1.ContainersReady, yes, 0),
+			condition(corev1.PodScheduled, yes, 0),
+			condition("example.com/load-balancer", yes, 0),
+		),
+		events: []corev1.Event{
+			event("Pulled", app, 0),
+			// An events.k8s.io event, with a time finer than the second: it
+			// still belongs before Ready, which shares its second.
+			{
+				Reason:         "Started",
+				EventTime:      metav1.NewMicroTime(t0.Add(700 * time.Millisecond)),
+				InvolvedObject: corev1.ObjectReference{FieldPath: app},
+			},
+		},
+		want: `gate-0  ready in 0s
+     0s  PodScheduled               ▏
+     0s  PodReadyToStartContainers  ▏
+     0s  Initialized                ▏
+     0s  Pulled                     ▏
+     0s  Started                    ▏
+     0s  ContainersReady            ▏
+     0s  example.com/load-balancer  ▏
+     0s  Ready                      ▏
+`,
+	}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			render(&out, tt.pod, tt.events, t0.Add(10400*time.Millisecond))
+			if got := out.String(); got != tt.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderKeepsEscapeSequencesFromTheTerminal(t *testing.T) {
+	// Reason, container and message are all the event writer's to choose.
+	e := event("Failed\x1b]0;title\x07", "spec.containers{app\x1b[2J}", 1)
+	e.Type, e.Message = corev1.EventTypeWarning, "\x1b[31mred\x1b[0m\r\nand \u009b2J too"
+	var out strings.Builder
+	render(&out, newPod("web-0", 0, 2), []corev1.Event{e}, t0.Add(2*time.Second))
+
+	got := out.String()
+	if strings.ContainsAny(got, "\x1b\x07\r\u009b") || strings.Count(got, "\n") != 2 {
+		t.Errorf("control characters reached the output: %q", got)
+	}
+	if !strings.Contains(got, "[31mred [0m  and  2J too") {
+		t.Errorf("the message's text is lost: %q", got)
+	}
+}
