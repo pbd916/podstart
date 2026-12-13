@@ -1,5 +1,8 @@
 # podstart
 
+[![CI](https://github.com/pbd916/podstart/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pbd916/podstart/actions/workflows/ci.yml?query=branch%3Amain)
+[![Go version](https://img.shields.io/github/go-mod/go-version/pbd916/podstart)](go.mod)
+
 A `kubectl` plugin that shows a pod's startup cascade, step by step: what happened between the moment it was created and the moment it was ready, and how long each step took.
 
 ```console
