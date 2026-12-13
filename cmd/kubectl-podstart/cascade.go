@@ -110,7 +110,9 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 	prev := start
 	for _, s := range steps {
 		took := s.at.Sub(prev)
-		bar := strings.Repeat("█", int(barWidth*took/total))
+		// Several clocks stamp the steps, and an event's writer picks its time:
+		// a step may come before the creation or after the end.
+		bar := strings.Repeat("█", min(max(int(barWidth*took/total), 0), barWidth))
 		if bar == "" {
 			bar = "▏"
 		}
