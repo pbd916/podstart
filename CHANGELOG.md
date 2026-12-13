@@ -13,6 +13,8 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Added
 
 - **Plugin.** `kubectl podstart POD` prints a pod's startup cascade: its
