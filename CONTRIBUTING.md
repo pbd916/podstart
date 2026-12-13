@@ -19,12 +19,12 @@ Big changes go through a pull request, merged with **Rebase and merge**. [AGENTS
 test -z "$(gofmt -l .)"      # formatting
 go vet ./...
 go tool staticcheck ./...
-go test ./...
+go test -cover ./...         # at least the README's coverage badge
 go tool govulncheck ./...    # known vulnerabilities in what the code calls
 go mod tidy -diff            # go.mod and go.sum are tidy
 ```
 
-CI runs the same checks, then builds the plugin and runs it through `kubectl` against a kind cluster, on a pod with an init container. That job needs Docker. Its steps are in [.github/workflows/ci.yml](.github/workflows/ci.yml) if you want to run it by hand against a cluster of your own.
+CI runs the same checks, and fails when the unit tests cover less than the README's coverage badge says: raise the badge when they cover more. Then it builds the plugin and runs it through `kubectl` against a kind cluster, on a pod with an init container. That job needs Docker. Its steps are in [.github/workflows/ci.yml](.github/workflows/ci.yml) if you want to run it by hand against a cluster of your own.
 
 The unit tests compare the plugin's whole output with what is expected. A change to what it prints changes them, the example in the README and the changelog, together.
 
