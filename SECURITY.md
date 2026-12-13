@@ -1,0 +1,24 @@
+# Security
+
+## Reporting a problem
+
+Please report vulnerabilities privately, rather than in a public issue: use [GitHub security advisories](https://github.com/pbd916/podstart/security/advisories/new). You should get an answer within a week.
+
+Only the latest release is supported.
+
+## What is in scope
+
+podstart runs on your machine, with your kubeconfig. It gets one pod, lists that pod's events and prints them. So the realistic problems are:
+
+- a request other than those two, or your credentials sent anywhere but the API server your kubeconfig names;
+- text from the cluster that reaches your terminal as an escape sequence: an event's reason, container and message are written by whoever may create events in the namespace;
+- a dependency with a known vulnerability that the plugin's code reaches;
+- a workflow that could run untrusted code with a token.
+
+## What is already in place
+
+- The plugin is read-only, and goes through client-go for authentication: it reads the kubeconfig and never writes it, logs it or stores a token.
+- Control characters in what it prints become spaces, so that no escape sequence reaches the terminal. A unit test feeds it some.
+- govulncheck on every push and pull request: a known vulnerability in code the plugin actually calls, in Go itself or in a dependency, fails CI.
+- GitHub Actions pinned to commit SHAs, read-only permissions, checkouts that keep no credentials, and actionlint and zizmor on the workflows.
+- Weekly Dependabot updates of the Go modules, the actions, the linters' images and Go itself, with a seven-day cooldown.

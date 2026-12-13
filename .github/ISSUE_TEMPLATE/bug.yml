@@ -1,0 +1,29 @@
+---
+name: Something is wrong
+description: The cascade is out of order, a step is missing, the plugin fails.
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: Pod and namespace names may be replaced.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen instead
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: podstart version
+      description: The `mod` line of `go version -m "$(command -v kubectl-podstart)"`.
+  - type: input
+    id: kubernetes
+    attributes:
+      label: Kubernetes version
+      description: The server version from `kubectl version`.

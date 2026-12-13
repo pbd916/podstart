@@ -1,0 +1,45 @@
+# podstart
+
+A `kubectl` plugin that shows a pod's startup cascade, step by step: what happened between the moment it was created and the moment it was ready, and how long each step took.
+
+```console
+$ kubectl podstart web-0
+web-0  ready in 3s
+     0s  PodScheduled               ▏
+     0s  Initialized                ▏
+     0s  PodReadyToStartContainers  ██████████ 1s
+     1s  Pulling                    ▏
+     1s  Pulled                     ████████████████████ 2s
+     3s  Created                    ▏
+     3s  Started                    ▏
+     3s  ContainersReady            ▏
+     3s  Ready                      ▏
+```
+
+Each row is a condition the pod reached or an event it went through. The first column shows when the previous step ended, and the bar shows how long it took to get from there to this one. Warnings print their message. A pod that never got ready shows everything up to now.
+
+## Install
+
+```sh
+go install github.com/pbd916/podstart/cmd/kubectl-podstart@latest
+```
+
+`kubectl` runs any `kubectl-*` program on the `PATH` as a plugin. It takes the same connection flags as `kubectl`: `-n`, `--context`, `--kubeconfig`, `--as` and the rest. `go version -m "$(command -v kubectl-podstart)"` tells which version is installed.
+
+## Permissions
+
+podstart only reads: `get` on pods and `list` on events, in the pod's namespace. It changes nothing in the cluster.
+
+## Limits
+
+- Kubernetes records conditions and kubelet events to the second, so a step shorter than a second shows as `0s`.
+- Events expire after an hour by default. Past that, only the pod's conditions are left.
+- A condition keeps only its latest transition. For a pod that has restarted or gone unready since it started, the cascade ends at its latest readiness.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the checks to run. Please report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains. The changes are in [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+[MIT](LICENSE).

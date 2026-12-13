@@ -1,0 +1,32 @@
+# Changelog
+
+Notable changes to podstart. Kept by hand: it records what a user or a
+maintainer would notice, not every commit.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A
+release is a tag `vX.Y.Z` on `main`, which is what `go install …@latest`
+installs. Before 1.0.0, a minor version may change what the plugin prints.
+
+Each entry starts with the part of the repository it concerns: **Plugin** is
+what a user runs, **Pipeline** is CI, **Repo** is everything around them.
+
+## [Unreleased]
+
+### Added
+
+- **Plugin.** `kubectl podstart POD` prints a pod's startup cascade: its
+  conditions and events in the order they happened, each with the time it took
+  since the one before, up to the moment the pod was ready. It takes the same
+  connection flags as `kubectl`.
+- **Pipeline.** CI formats, vets, lints, tests and audits the code on every
+  push and pull request, runs the plugin through `kubectl` against a kind
+  cluster, and lints the workflows. Dependabot follows the Go modules, the
+  actions, the linters and Go itself.
+- **Repo.** A licence, a contribution guide, a security policy, issue and pull
+  request templates, and the rules for coding agents.
+
+### Security
+
+- **Plugin.** Control characters in an event's text become spaces, so that an
+  event cannot send an escape sequence to the terminal.
