@@ -2,9 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +16,45 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// TestMain runs main instead of the tests when runMain starts this binary
+// again: main may exit the process, which a test cannot survive.
+func TestMain(m *testing.M) {
+	if os.Getenv("PODSTART_TEST_MAIN") == "1" {
+		main()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// runMain runs the plugin's main in a process of its own.
+func runMain(t *testing.T, args ...string) (stdout, stderr string, status int) {
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(os.Environ(), "PODSTART_TEST_MAIN=1")
+	// Under go test -cover, the process writes its coverage where the test's
+	// own is merged, so that main counts.
+	if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
+		cmd.Env = append(cmd.Env, "GOCOVERDIR="+dir.Value.String())
+	}
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	var exit *exec.ExitError
+	if err := cmd.Run(); err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return out.String(), errOut.String(), cmd.ProcessState.ExitCode()
+}
+
+func TestMainExits(t *testing.T) {
+	out, errOut, status := runMain(t)
+	if out != "" || errOut != "error: expected a pod name, e.g. kubectl podstart openbao-0\n" || status != 1 {
+		t.Errorf("without a pod: status %d, stdout %q, stderr %q", status, out, errOut)
+	}
+	out, errOut, status = runMain(t, "--help")
+	if !strings.HasPrefix(out, "Usage: kubectl podstart POD [flags]\n") || !strings.Contains(out, "--kubeconfig") || errOut != "" || status != 0 {
+		t.Errorf("with --help: status %d, stdout %q, stderr %q", status, out, errOut)
+	}
+}
 
 // fakeAPI serves two pods in the namespace team. The events of web-0 can be
 // listed by its UID; listing them any other way, or listing those of
@@ -94,6 +136,7 @@ func TestRunFails(t *testing.T) {
 		want func(error) bool
 	}{
 		{"without a pod", connect, message("expected a pod name")},
+		{"with a flag it does not know", append(connect, "--nope", "web-0"), message("unknown flag: --nope")},
 		{"with a kubeconfig that does not parse", []string{"--kubeconfig", file(t, "config", "{"), "web-0"}, message("error loading config file")},
 		{"with a timeout that does not parse", append(connect, "--request-timeout", "soon", "web-0"), message("Invalid timeout value")},
 		// client-go reads a CA only for an https server; it fails before calling it.
