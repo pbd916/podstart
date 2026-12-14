@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -17,13 +18,13 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(args []string, stdout io.Writer) error {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	overrides := &clientcmd.ConfigOverrides{}
 	flags := pflag.NewFlagSet("kubectl podstart", pflag.ExitOnError)
@@ -65,6 +66,6 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	render(os.Stdout, pod, events.Items, time.Now())
+	render(stdout, pod, events.Items, time.Now())
 	return nil
 }
