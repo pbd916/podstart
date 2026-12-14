@@ -13,6 +13,11 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+### Changed
+
+- **Repo.** The unit tests run the plugin against a fake API server, so the
+  coverage badge, and the floor that CI holds, rise from 63% to 94%.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
