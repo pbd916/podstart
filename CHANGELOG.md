@@ -13,6 +13,8 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Changed
 
 - **Plugin.** `--help` prints to stdout. A flag it does not know fails like
