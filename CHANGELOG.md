@@ -15,8 +15,12 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ### Changed
 
-- **Repo.** The unit tests run the plugin against a fake API server, so the
-  coverage badge, and the floor that CI holds, rise from 63% to 94%.
+- **Plugin.** `--help` prints to stdout. A flag it does not know fails like
+  any other error, as in `kubectl`: one `error:` line on stderr, and exit
+  status 1 instead of 2.
+- **Repo.** The unit tests run the plugin against a fake API server, and its
+  main in a process of its own, so the coverage badge, and the floor that CI
+  holds, rise from 63% to 100%.
 
 ## [0.1.0] - 2026-12-13
 
