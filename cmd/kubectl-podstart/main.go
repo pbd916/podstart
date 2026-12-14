@@ -27,15 +27,22 @@ func main() {
 func run(args []string, stdout io.Writer) error {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	overrides := &clientcmd.ConfigOverrides{}
-	flags := pflag.NewFlagSet("kubectl podstart", pflag.ExitOnError)
+	// ContinueOnError: a flag it does not know is an error like any other, as
+	// in kubectl, and help that was asked for goes to stdout.
+	flags := pflag.NewFlagSet("kubectl podstart", pflag.ContinueOnError)
+	flags.SetOutput(stdout)
 	flags.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: kubectl podstart POD [flags]")
+		fmt.Fprintln(stdout, "Usage: kubectl podstart POD [flags]")
 		flags.PrintDefaults()
 	}
 	flags.StringVar(&rules.ExplicitPath, "kubeconfig", "", "Path to the kubeconfig file to use for CLI requests.")
 	// The same flags as kubectl's own: -n, --context, --as, --request-timeout...
 	clientcmd.BindOverrideFlags(overrides, flags, clientcmd.RecommendedConfigOverrideFlags(""))
-	_ = flags.Parse(args) // ExitOnError: never returns an error
+	if err := flags.Parse(args); errors.Is(err, pflag.ErrHelp) {
+		return nil
+	} else if err != nil {
+		return err
+	}
 	if flags.NArg() != 1 {
 		return errors.New("expected a pod name, e.g. kubectl podstart openbao-0")
 	}
