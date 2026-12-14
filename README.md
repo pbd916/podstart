@@ -1,7 +1,7 @@
 # podstart
 
 [![Go 1.27.5](https://img.shields.io/badge/go-1.27.5-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
-[![coverage 94%](https://img.shields.io/badge/coverage-94%25-00ADD8?style=flat-square)](.github/workflows/ci.yml)
+[![coverage 100%](https://img.shields.io/badge/coverage-100%25-00ADD8?style=flat-square)](.github/workflows/ci.yml)
 
 <!-- shortcut: static badges, since shields.io cannot read a private repository. Change Go's with go.mod's go line. CI fails when the unit tests cover less than the coverage badge says: raise it when they cover more. Once the repository is public, shields.io can read go.mod, and show CI's status in the same style. -->
 
