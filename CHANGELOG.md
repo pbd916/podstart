@@ -13,6 +13,8 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
 ### Fixed
 
 - **Plugin.** Events that omit both `firstTimestamp` and `eventTime` fall back
