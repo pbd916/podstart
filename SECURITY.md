@@ -21,5 +21,5 @@ podstart runs on your machine, with your kubeconfig. It gets one pod, lists that
 - Non-printable characters in what it prints (control characters, bidirectional overrides, line and paragraph separators, and other format characters) become spaces, so that neither escape sequences nor display-spoofing characters reach the terminal. A unit test feeds it some.
 - Every bar fits the chart: an event dated before the pod or long after it, by a clock that is off or on purpose, cannot crash the plugin or exhaust its memory. A unit test feeds it some.
 - govulncheck on every push and pull request: a known vulnerability in code the plugin actually calls, in Go itself or in a dependency, fails CI.
-- GitHub Actions pinned to commit SHAs, read-only permissions, checkouts that keep no credentials, and actionlint and zizmor on the workflows.
+- GitHub Actions pinned to commit SHAs, read-only permissions (only the release job, triggered on `v*` tags, has `contents: write`, and it disables Go's cache), checkouts that keep no credentials, and actionlint and zizmor on the workflows.
 - Weekly Dependabot updates of the Go modules, the actions, the linters' images and Go itself, with a seven-day cooldown.

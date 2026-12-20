@@ -13,6 +13,12 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+### Added
+
+- **Pipeline.** Pushing a `vX.Y.Z` tag validates the matching `CHANGELOG.md`
+  section, builds static archives for Linux, macOS and Windows with SHA-256
+  checksums, and publishes the GitHub Release.
+
 ## [0.1.2] - 2026-12-20
 
 ### Fixed
