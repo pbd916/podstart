@@ -171,6 +171,33 @@ func TestRender(t *testing.T) {
   12m30s  ContainersReady            ▏ 10s
   12m40s  Ready                      ▏
 `,
+	}, {
+		name: "events using fallback timestamps, and undated entries skipped",
+		pod: newPod("fallback-0", 0, 1,
+			condition(corev1.PodScheduled, yes, 0),
+			corev1.PodCondition{Type: corev1.PodReady, Status: yes},
+		),
+		events: []corev1.Event{
+			{
+				Reason:         "Pulling",
+				LastTimestamp:  at(1),
+				InvolvedObject: corev1.ObjectReference{FieldPath: app},
+			},
+			{
+				ObjectMeta:     metav1.ObjectMeta{CreationTimestamp: at(2)},
+				Reason:         "Pulled",
+				InvolvedObject: corev1.ObjectReference{FieldPath: app},
+			},
+			{
+				Reason:         "Undated",
+				InvolvedObject: corev1.ObjectReference{FieldPath: app},
+			},
+		},
+		want: `fallback-0  not ready after 10s
+     0s  PodScheduled  ▏
+     0s  Pulling       ███ 1s
+     1s  Pulled        ███ 1s
+`,
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
