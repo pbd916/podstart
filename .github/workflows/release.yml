@@ -5,6 +5,25 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump from the latest vX.Y.Z tag
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      version:
+        description: Explicit X.Y.Z version (overrides bump when set)
+        type: string
+        required: false
+
+# Never cancel a release mid-flight; serialize concurrent triggers instead.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -16,19 +35,103 @@ jobs:
     permissions:
       contents: write
     steps:
+      # fetch-depth: 0 so workflow_dispatch sees every vX.Y.Z tag and go build
+      # stamps the release tag into the binary's build info.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: prepare
+        name: Resolve version and prepare CHANGELOG.md
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Releases must be run from main (got ${REF})."
+              exit 1
+            fi
+            if [ -n "$INPUT_VERSION" ]; then
+              if [[ ! "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::Version '${INPUT_VERSION}' must match X.Y.Z."
+                exit 1
+              fi
+              version="$INPUT_VERSION"
+            else
+              latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !seen { print; seen = 1 }')
+              if [ -n "$latest" ]; then
+                IFS=. read -r major minor patch <<< "${latest#v}"
+              else
+                major=0
+                minor=0
+                patch=0
+              fi
+              case "$INPUT_BUMP" in
+                major)
+                  major=$((major + 1))
+                  minor=0
+                  patch=0
+                  ;;
+                minor)
+                  minor=$((minor + 1))
+                  patch=0
+                  ;;
+                patch)
+                  patch=$((patch + 1))
+                  ;;
+                *)
+                  echo "::error::Unknown bump '${INPUT_BUMP}'."
+                  exit 1
+                  ;;
+              esac
+              version="${major}.${minor}.${patch}"
+            fi
+            tag="v${version}"
+            if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+              echo "::error::Tag ${tag} already exists."
+              exit 1
+            fi
+            today=$(date -u +%Y-%m-%d)
+            if ! awk -v heading="## [${version}] - ${today}" '
+              $0 == "## [Unreleased]" { in_unreleased = 1; print; next }
+              in_unreleased && /^## \[/ { if (!has_content) exit 1; in_unreleased = 0 }
+              in_unreleased {
+                if (!has_content) {
+                  if ($0 == "") next
+                  has_content = 1
+                  print ""
+                  print heading
+                  print ""
+                }
+              }
+              { print }
+              END { if (!has_content) exit 1 }
+            ' CHANGELOG.md > "$RUNNER_TEMP/CHANGELOG.md"; then
+              echo "::error file=CHANGELOG.md::Nothing under '## [Unreleased]' to release."
+              exit 1
+            fi
+            mv "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
+          else
+            tag="$REF_NAME"
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag ${tag} is not a vX.Y.Z release tag."
+              exit 1
+            fi
+            version="${tag#v}"
+          fi
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+          } >> "$GITHUB_OUTPUT"
       - name: Extract release notes from CHANGELOG.md
         env:
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.prepare.outputs.version }}
         run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Tag ${TAG} is not a vX.Y.Z release tag."
-            exit 1
-          fi
-          version="${TAG#v}"
-          if ! awk -v head="## [${version}] - " '
+          if ! awk -v head="## [${VERSION}] - " '
             index($0, head) == 1 && substr($0, length(head) + 1) ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { found = 1; next }
             found && /^## \[/ { exit }
             found { lines[++n] = $0 }
@@ -41,7 +144,7 @@ jobs:
               for (i = start; i <= n; i++) print lines[i]
             }
           ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"; then
-            echo "::error file=CHANGELOG.md::No non-empty section '## [${version}] - YYYY-MM-DD' found."
+            echo "::error file=CHANGELOG.md::No non-empty section '## [${VERSION}] - YYYY-MM-DD' found."
             exit 1
           fi
       # Disable the Go cache so a release build never reuses a cache written by
@@ -53,11 +156,23 @@ jobs:
         run: |
           go vet ./...
           go test ./...
+      # Commit and tag locally before building so go build stamps the release
+      # tag into the binary's build info; nothing is pushed until the last step.
+      - name: Commit CHANGELOG.md and tag locally
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "docs: release ${VERSION}"
+          git tag -a "$TAG" -m "Release ${TAG}"
       - name: Build archives and checksums
         env:
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.prepare.outputs.version }}
         run: |
-          version="${TAG#v}"
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
@@ -71,7 +186,7 @@ jobs:
             fi
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$stage/$bin" ./cmd/kubectl-podstart
             cp LICENSE "$stage/LICENSE"
-            archive="kubectl-podstart_${version}_${os}_${arch}"
+            archive="kubectl-podstart_${VERSION}_${os}_${arch}"
             if [ "$os" = "windows" ]; then
               (cd "$stage" && zip -q "$dist/${archive}.zip" "$bin" LICENSE)
             else
@@ -81,9 +196,23 @@ jobs:
           (cd "$dist" && sha256sum kubectl-podstart_* | LC_ALL=C sort -k2 > checksums.txt)
       - name: Publish release
         env:
+          EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.prepare.outputs.tag }}
         run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            askpass="$RUNNER_TEMP/git-askpass.sh"
+            cat <<'EOF' > "$askpass"
+          #!/bin/sh
+          printf '%s\n' "$GH_TOKEN"
+          EOF
+            chmod 700 "$askpass"
+            GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
+              git push --atomic "https://x-access-token@github.com/${REPOSITORY}.git" \
+              HEAD:refs/heads/main "refs/tags/${TAG}"
+            rm -f "$askpass"
+          fi
           gh release create "$TAG" \
             --verify-tag \
             --title "$TAG" \
