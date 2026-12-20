@@ -2,6 +2,8 @@
 
 podstart is a small tool, and most changes are mine. Bug reports are welcome all the same, with the output that looked wrong, and so are fixes.
 
+By taking part, you agree to the [code of conduct](CODE_OF_CONDUCT.md). Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, not in an issue.
+
 ## Setup
 
 Go 1.27.5 or newer; an older Go downloads it by itself. Building and testing need nothing else. Running the plugin needs a cluster and a kubeconfig.
