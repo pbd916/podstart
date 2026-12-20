@@ -111,7 +111,7 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 		}
 	}
 
-	fmt.Fprintf(w, "%s  %s %s\n", pod.Name, head, end.Sub(start))
+	fmt.Fprintf(w, "%s  %s %s\n", printable(pod.Name), head, end.Sub(start))
 	prev := start
 	for _, s := range steps {
 		took := s.at.Sub(prev)
@@ -132,12 +132,13 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 	}
 }
 
-// printable turns control characters into spaces. Anyone who may create events
-// in the namespace writes their text: an escape sequence in it must not reach
-// the terminal.
+// printable turns non-printable characters into spaces. Anyone who may create
+// events in the namespace writes their text: escape sequences, bidirectional
+// overrides, line separators and other format characters must not reach the
+// terminal.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if !unicode.IsPrint(r) {
 			return ' '
 		}
 		return r
