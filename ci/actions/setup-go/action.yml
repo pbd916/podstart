@@ -3,6 +3,13 @@ name: Set up Go
 description: >-
   Installs Go at the version tagged in the Dockerfile next to this file, which
   Dependabot follows, with the module and build caches keyed on go.sum.
+inputs:
+  cache:
+    description: >-
+      Whether to cache Go modules and build output. Disable in release builds
+      so they never reuse a cache written by another run.
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -18,3 +25,4 @@ runs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: ${{ steps.version.outputs.go }}
+        cache: ${{ inputs.cache }}
