@@ -18,7 +18,7 @@ podstart runs on your machine, with your kubeconfig. It gets one pod, lists that
 ## What is already in place
 
 - The plugin is read-only, and goes through client-go for authentication: it reads the kubeconfig and never writes it, logs it or stores a token.
-- Control characters in what it prints become spaces, so that no escape sequence reaches the terminal. A unit test feeds it some.
+- Non-printable characters in what it prints (control characters, bidirectional overrides, line and paragraph separators, and other format characters) become spaces, so that neither escape sequences nor display-spoofing characters reach the terminal. A unit test feeds it some.
 - Every bar fits the chart: an event dated before the pod or long after it, by a clock that is off or on purpose, cannot crash the plugin or exhaust its memory. A unit test feeds it some.
 - govulncheck on every push and pull request: a known vulnerability in code the plugin actually calls, in Go itself or in a dependency, fails CI.
 - GitHub Actions pinned to commit SHAs, read-only permissions, checkouts that keep no credentials, and actionlint and zizmor on the workflows.
