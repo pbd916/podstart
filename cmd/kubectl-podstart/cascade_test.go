@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,16 @@ func TestRenderKeepsBarsWithinTheChart(t *testing.T) {
 		pod:    newPod("web-0", 0, 1, scheduled),
 		events: []corev1.Event{event("Pulling", "spec.containers{app}", 24*60*60)},
 		now:    t0.Add(10 * time.Second),
+	}, {
+		name:   "an event dated ten years behind",
+		pod:    newPod("web-0", 0, 1, scheduled),
+		events: []corev1.Event{event("Pulling", "spec.containers{app}", -10*365*24*60*60)},
+		now:    t0.Add(10 * time.Second),
+	}, {
+		name:   "an event dated ten years ahead",
+		pod:    newPod("web-0", 0, 1, scheduled),
+		events: []corev1.Event{event("Pulling", "spec.containers{app}", 10*365*24*60*60)},
+		now:    t0.Add(10 * time.Second),
 	}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -235,6 +246,28 @@ func TestRenderKeepsBarsWithinTheChart(t *testing.T) {
 				if n := strings.Count(line, "█"); n > barWidth {
 					t.Errorf("a bar of %d blocks, in a chart %d wide", n, barWidth)
 				}
+			}
+		})
+	}
+}
+
+func TestBarBlocksDoesNotOverflow(t *testing.T) {
+	// barWidth * 10 years exceeds math.MaxInt64 nanoseconds.
+	const tenYears = 10 * 365 * 24 * time.Hour
+	tests := []struct {
+		name        string
+		took, total time.Duration
+		want        int
+	}{
+		{"negative ten years", -tenYears, 10 * time.Second, 0},
+		{"positive ten years over short startup", tenYears, 10 * time.Second, barWidth},
+		{"half of twenty years", tenYears, 2 * tenYears, barWidth / 2},
+		{"half of max even duration", (math.MaxInt64 - 1) / 2, math.MaxInt64 - 1, barWidth / 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := barBlocks(tt.took, tt.total); got != tt.want {
+				t.Errorf("barBlocks(%v, %v) = %d, want %d", tt.took, tt.total, got, tt.want)
 			}
 		})
 	}
