@@ -49,7 +49,7 @@ var conditionPhase = map[corev1.PodConditionType]int{
 func cascade(pod *corev1.Pod, events []corev1.Event) []step {
 	var steps []step
 	for _, c := range pod.Status.Conditions {
-		if c.Status != corev1.ConditionTrue {
+		if c.Status != corev1.ConditionTrue || c.LastTransitionTime.IsZero() {
 			continue
 		}
 		phase, known := conditionPhase[c.Type]
@@ -63,10 +63,11 @@ func cascade(pod *corev1.Pod, events []corev1.Event) []step {
 		if e.Reason == "Scheduled" {
 			continue // PodScheduled says it, and outlives the event
 		}
-		s := step{at: e.FirstTimestamp.Time, phase: phasePod, label: e.Reason}
-		if s.at.IsZero() {
-			s.at = e.EventTime.Truncate(time.Second) // to the second, as everything else
+		at := eventTime(e)
+		if at.IsZero() {
+			continue // an undated event would sit in year 0001
 		}
+		s := step{at: at, phase: phasePod, label: e.Reason}
 		kind, container, found := strings.Cut(e.InvolvedObject.FieldPath, "{")
 		switch kind {
 		case "spec.initContainers":
@@ -90,13 +91,29 @@ func cascade(pod *corev1.Pod, events []corev1.Event) []step {
 	return steps
 }
 
+// eventTime picks the event's earliest recorded time, down to the second.
+// Legacy core/v1 events set FirstTimestamp (or only LastTimestamp),
+// events.k8s.io events set EventTime, and the API server stamps CreationTimestamp.
+func eventTime(e corev1.Event) time.Time {
+	switch {
+	case !e.FirstTimestamp.IsZero():
+		return e.FirstTimestamp.Time
+	case !e.EventTime.IsZero():
+		return e.EventTime.Truncate(time.Second) // to the second, as everything else
+	case !e.LastTimestamp.IsZero():
+		return e.LastTimestamp.Time
+	default:
+		return e.CreationTimestamp.Time
+	}
+}
+
 // render writes the cascade, each step with the time it took since the one before.
 func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) {
 	start := pod.CreationTimestamp.Time
 	steps := cascade(pod, events)
 	head, end := "not ready after", now.Truncate(time.Second)
 	for _, c := range pod.Status.Conditions {
-		if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue {
+		if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue && !c.LastTransitionTime.IsZero() {
 			head, end = "ready in", c.LastTransitionTime.Time
 			steps = slices.DeleteFunc(steps, func(s step) bool { return s.at.After(end) })
 		}
