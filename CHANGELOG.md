@@ -13,6 +13,12 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+### Added
+
+- **Pipeline.** The Release workflow can now be triggered manually from
+  `main` (`workflow_dispatch`) to bump `CHANGELOG.md`, commit, tag `vX.Y.Z`,
+  build archives, and publish the GitHub Release in one click.
+
 ## [0.1.2] - 2026-12-20
 
 ### Added
