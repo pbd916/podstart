@@ -29,7 +29,7 @@ Each row is a condition the pod reached or an event it went through. The first c
 go install github.com/pbd916/podstart/cmd/kubectl-podstart@latest
 ```
 
-`kubectl` runs any `kubectl-*` program on the `PATH` as a plugin. It takes the same connection flags as `kubectl`: `-n`, `--context`, `--kubeconfig`, `--as` and the rest. `go version -m "$(command -v kubectl-podstart)"` tells which version is installed.
+`kubectl` runs any `kubectl-*` program on the `PATH` as a plugin. It takes the same connection flags as `kubectl`: `-n`, `--context`, `--kubeconfig`, `--as` and the rest. `go version -m "$(command -v kubectl-podstart)"` tells which version is installed. Prebuilt archives for Linux, macOS and Windows, with `checksums.txt`, are attached to each [GitHub release](https://github.com/pbd916/podstart/releases).
 
 ## Permissions
 
