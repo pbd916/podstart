@@ -13,6 +13,21 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Plugin.** Events that omit both `firstTimestamp` and `eventTime` fall back
+  to `lastTimestamp` and then `metadata.creationTimestamp`; events or
+  conditions with no timestamp at all are skipped instead of placed in year
+  0001.
+- **Plugin.** Scaling a step's bar no longer overflows `time.Duration` when a
+  clock or event timestamp is more than ~9.75 years off.
+
+### Security
+
+- **Plugin.** `printable` now replaces all non-printable Unicode characters
+  (including bidirectional overrides, line and paragraph separators, and
+  other format characters), and also sanitizes the pod name.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed
