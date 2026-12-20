@@ -184,16 +184,16 @@ func TestRender(t *testing.T) {
 
 func TestRenderKeepsEscapeSequencesFromTheTerminal(t *testing.T) {
 	// Reason, container and message are all the event writer's to choose.
-	e := event("Failed\x1b]0;title\x07", "spec.containers{app\x1b[2J}", 1)
-	e.Type, e.Message = corev1.EventTypeWarning, "\x1b[31mred\x1b[0m\r\nand \u009b2J too"
+	e := event("Failed\x1b]0;title\x07\u202e", "spec.containers{app\x1b[2J\u200b}", 1)
+	e.Type, e.Message = corev1.EventTypeWarning, "\x1b[31mred\x1b[0m\r\nand \u009b2J\u2028\u2029\u2066too"
 	var out strings.Builder
-	render(&out, newPod("web-0", 0, 2), []corev1.Event{e}, t0.Add(2*time.Second))
+	render(&out, newPod("web\x1b[2J-0", 0, 2), []corev1.Event{e}, t0.Add(2*time.Second))
 
 	got := out.String()
-	if strings.ContainsAny(got, "\x1b\x07\r\u009b") || strings.Count(got, "\n") != 2 {
-		t.Errorf("control characters reached the output: %q", got)
+	if strings.ContainsAny(got, "\x1b\x07\r\u009b\u200b\u2028\u2029\u202e\u2066") || strings.Count(got, "\n") != 2 {
+		t.Errorf("non-printable characters reached the output: %q", got)
 	}
-	if !strings.Contains(got, "[31mred [0m  and  2J too") {
+	if !strings.Contains(got, "[31mred [0m  and  2J   too") {
 		t.Errorf("the message's text is lost: %q", got)
 	}
 }
