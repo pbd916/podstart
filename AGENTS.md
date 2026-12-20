@@ -44,7 +44,7 @@ go mod tidy -diff
 
 ## Rules of the pipeline
 
-- **Actions are pinned to a commit SHA,** with the version in a trailing comment. Checkouts set `persist-credentials: false`. Every job has a `timeout-minutes`. Permissions are read-only, except the release job on `v*` tags, which needs `contents: write`.
+- **Actions are pinned to a commit SHA,** with the version in a trailing comment. Checkouts set `persist-credentials: false`. Every job has a `timeout-minutes`. Permissions are read-only, except the release job, which needs `contents: write`.
 - **Every tool version is followed by Dependabot.** Go tools are `tool` lines in `go.mod`. A linter that ships as an image runs as a local Docker action under `ci/actions/`, with its image pinned by tag and digest. Go's own version is the tag of `ci/actions/setup-go/Dockerfile`, which is never built. No version lives in a workflow variable.
 - **Nothing that Dependabot follows goes under `.github/`,** apart from the `uses:` lines of the workflows. Dependabot finds the updates there, but its service refuses to open their pull requests.
 - **YAML files start with `---`.**
