@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"math/bits"
 	"slices"
 	"strings"
 	"time"
@@ -115,9 +116,7 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 	prev := start
 	for _, s := range steps {
 		took := s.at.Sub(prev)
-		// Several clocks stamp the steps, and an event's writer picks its time:
-		// a step may come before the creation or after the end.
-		bar := strings.Repeat("█", min(max(int(barWidth*took/total), 0), barWidth))
+		bar := strings.Repeat("█", barBlocks(took, total))
 		if bar == "" {
 			bar = "▏"
 		}
@@ -130,6 +129,22 @@ func render(w io.Writer, pod *corev1.Pod, events []corev1.Event, now time.Time) 
 		fmt.Fprintf(w, "  %*s  %-*s  %s\n", clock, prev.Sub(start), width, printable(s.label), bar)
 		prev = s.at
 	}
+}
+
+// barBlocks scales took against total to [0, barWidth]. Several clocks stamp
+// the steps, and an event's writer picks its time: comparing before
+// multiplying and using 128-bit arithmetic avoids time.Duration overflow when
+// a step is years off.
+func barBlocks(took, total time.Duration) int {
+	if took <= 0 {
+		return 0
+	}
+	if took >= total {
+		return barWidth
+	}
+	hi, lo := bits.Mul64(barWidth, uint64(took))
+	q, _ := bits.Div64(hi, lo, uint64(total))
+	return int(q)
 }
 
 // printable turns non-printable characters into spaces. Anyone who may create
