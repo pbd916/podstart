@@ -1,10 +1,11 @@
 # podstart
 
+[![CI](https://img.shields.io/github/actions/workflow/status/pbd916/podstart/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/pbd916/podstart/actions/workflows/ci.yml)
 [![Go 1.27.5](https://img.shields.io/badge/go-1.27.5-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
 [![coverage 100%](https://img.shields.io/badge/coverage-100%25-00ADD8?style=flat-square)](.github/workflows/ci.yml)
 [![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-<!-- shortcut: static badges, since shields.io cannot read a private repository. Change Go's with go.mod's go line. CI fails when the unit tests cover less than the coverage badge says: raise it when they cover more. Once the repository is public, shields.io can read go.mod, and show CI's status in the same style. -->
+<!-- The Go and coverage badges are static. Change Go's with go.mod's go line. CI fails when the unit tests cover less than the coverage badge says: raise it when they cover more. -->
 
 A `kubectl` plugin that shows a pod's startup cascade, step by step: what happened between the moment it was created and the moment it was ready, and how long each step took.
 
