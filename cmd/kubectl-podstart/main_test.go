@@ -56,9 +56,17 @@ func TestMainExits(t *testing.T) {
 	}
 }
 
+func TestMainKeepsEscapeSequencesOutOfErrors(t *testing.T) {
+	_, errOut, status := runMain(t, "--kubeconfig", file(t, "config", ""), "--server", fakeAPI(t), "-n", "team", "escape-0")
+	if errOut != "error: denied [2Jby policy\n" || status != 1 {
+		t.Errorf("status %d, stderr %q", status, errOut)
+	}
+}
+
 // fakeAPI serves two pods in the namespace team. The events of web-0 can be
 // listed by its UID; listing them any other way, or listing those of
-// hidden-0, is forbidden.
+// hidden-0, is forbidden. Reading escape-0 is forbidden too, by a message
+// that holds an escape sequence.
 func fakeAPI(t *testing.T) string {
 	web := newPod("web-0", 0, 1,
 		condition(corev1.PodScheduled, corev1.ConditionTrue, 0),
@@ -87,6 +95,15 @@ func fakeAPI(t *testing.T) string {
 				return
 			}
 			body = events
+		case "/api/v1/namespaces/team/pods/escape-0":
+			w.WriteHeader(http.StatusForbidden)
+			body = metav1.Status{
+				TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Status"},
+				Status:   metav1.StatusFailure,
+				Reason:   metav1.StatusReasonForbidden,
+				Message:  "denied\x1b[2Jby policy",
+				Code:     http.StatusForbidden,
+			}
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			return
