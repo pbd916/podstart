@@ -19,7 +19,8 @@ import (
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		// The API server, or a webhook behind it, writes part of some errors.
+		fmt.Fprintln(os.Stderr, "error:", printable(err.Error()))
 		os.Exit(1)
 	}
 }
