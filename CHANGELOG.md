@@ -13,6 +13,14 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-27
+
+### Changed
+
+- **Pipeline.** The Release workflow, started by hand, publishes the version at
+  the top of this file. It no longer picks the number, nor commits to `main`.
+  Each pull request dates its own version, and nothing waits under "Unreleased".
+
 ## [0.1.3] - 2026-12-27
 
 ### Security
