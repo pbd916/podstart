@@ -13,6 +13,8 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-27
+
 ### Security
 
 - **Plugin.** Error messages go through `printable` too: the text of an API
