@@ -36,7 +36,7 @@ The unit tests compare the plugin's whole output with what is expected. A change
 - **What the cluster wrote is untrusted.** Event text goes through `printable` before it reaches the terminal.
 - **Comments explain why.** The code says what it does. A comment earns its place by recording the reason for a non-obvious choice.
 - **Actions are pinned to a commit SHA**, with the version in a trailing comment. Dependabot keeps both current, and Go's version too, in `ci/actions/setup-go/Dockerfile`.
-- **The changelog is kept by hand.** See [CHANGELOG.md](CHANGELOG.md).
+- **The changelog is kept by hand.** A pull request that a user or a maintainer would notice dates its own release (`## [x.y.z] - YYYY-MM-DD`) in [CHANGELOG.md](CHANGELOG.md). A push straight to `main` adds its entry to the last dated release. "Unreleased" stays empty.
 
 ## Commit messages
 
