@@ -28,12 +28,15 @@ concurrency:
 permissions: {}
 
 jobs:
-  release:
-    name: Build archives and publish release
+  # This job runs the code of every dependency, so its token only reads.
+  build:
+    name: Test and build archives
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
     steps:
       # fetch-depth: 0 so workflow_dispatch sees every vX.Y.Z tag and go build
       # stamps the release tag into the binary's build info.
@@ -131,6 +134,7 @@ jobs:
         env:
           VERSION: ${{ steps.prepare.outputs.version }}
         run: |
+          mkdir -p "$RUNNER_TEMP/release"
           if ! awk -v head="## [${VERSION}] - " '
             index($0, head) == 1 && substr($0, length(head) + 1) ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { found = 1; next }
             found && /^## \[/ { exit }
@@ -143,7 +147,7 @@ jobs:
               if (start > n) exit 1
               for (i = start; i <= n; i++) print lines[i]
             }
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"; then
+          ' CHANGELOG.md > "$RUNNER_TEMP/release/notes.md"; then
             echo "::error file=CHANGELOG.md::No non-empty section '## [${VERSION}] - YYYY-MM-DD' found."
             exit 1
           fi
@@ -157,7 +161,8 @@ jobs:
           go vet ./...
           go test ./...
       # Commit and tag locally before building so go build stamps the release
-      # tag into the binary's build info; nothing is pushed until the last step.
+      # tag into the binary's build info. The publish job pushes both, from a git
+      # bundle.
       - name: Commit CHANGELOG.md and tag locally
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -169,11 +174,12 @@ jobs:
           git add CHANGELOG.md
           git commit -m "docs: release ${VERSION}"
           git tag -a "$TAG" -m "Release ${TAG}"
+          git bundle create "$RUNNER_TEMP/release/release.bundle" "refs/tags/${TAG}" "^${GITHUB_SHA}"
       - name: Build archives and checksums
         env:
           VERSION: ${{ steps.prepare.outputs.version }}
         run: |
-          dist="$RUNNER_TEMP/dist"
+          dist="$RUNNER_TEMP/release/dist"
           mkdir -p "$dist"
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os="${target%/*}"
@@ -194,12 +200,50 @@ jobs:
             fi
           done
           (cd "$dist" && sha256sum kubectl-podstart_* | LC_ALL=C sort -k2 > checksums.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that can write to the repository. It runs no Go code, and
+  # nothing of what the build job hands over.
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      # The commit comes from a job that ran third-party code: it may change
+      # the changelog, on top of the commit this run started from, and no more.
+      - name: Check the release commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          git fetch "$RUNNER_TEMP/release/release.bundle" "refs/tags/${TAG}:refs/tags/${TAG}"
+          if [ "$(git rev-list --parents -n 1 "refs/tags/${TAG}")" != "$(git rev-parse "refs/tags/${TAG}^{commit}") ${GITHUB_SHA}" ] ||
+            [ "$(git diff --name-only "$GITHUB_SHA" "refs/tags/${TAG}")" != "CHANGELOG.md" ]; then
+            echo "::error::The release commit is not one change to CHANGELOG.md on top of ${GITHUB_SHA}."
+            exit 1
+          fi
       - name: Publish release
         env:
           EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          TAG: ${{ steps.prepare.outputs.tag }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             askpass="$RUNNER_TEMP/git-askpass.sh"
@@ -210,11 +254,11 @@ jobs:
             chmod 700 "$askpass"
             GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
               git push --atomic "https://x-access-token@github.com/${REPOSITORY}.git" \
-              HEAD:refs/heads/main "refs/tags/${TAG}"
+              "refs/tags/${TAG}^{commit}:refs/heads/main" "refs/tags/${TAG}"
             rm -f "$askpass"
           fi
           gh release create "$TAG" \
             --verify-tag \
             --title "$TAG" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
-            "$RUNNER_TEMP"/dist/*
+            --notes-file "$RUNNER_TEMP/release/notes.md" \
+            "$RUNNER_TEMP"/release/dist/*
