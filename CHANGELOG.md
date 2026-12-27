@@ -13,6 +13,14 @@ what a user runs, **Pipeline** is CI, **Repo** is everything around them.
 
 ## [Unreleased]
 
+### Security
+
+- **Plugin.** Error messages go through `printable` too: the text of an API
+  server's error could send escape sequences to the terminal.
+- **Pipeline.** A release is tested and built in a job with a read-only token,
+  and published by a second one that runs no Go code. Code in a dependency can
+  no longer reach the token that writes to the repository.
+
 ## [0.1.2] - 2026-12-20
 
 ### Added
