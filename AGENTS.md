@@ -52,5 +52,6 @@ go mod tidy -diff
 
 ## Documentation that moves with the code
 
-- **`CHANGELOG.md`:** add a line under "Unreleased" when a user or a maintainer would notice the change. Sections in Keep a Changelog order (Added, Changed, Deprecated, Removed, Fixed, Security); each entry starts with **Plugin**, **Pipeline** or **Repo**; lines wrap at 80 columns. A release moves "Unreleased" under its own heading, `## [x.y.z] - YYYY-MM-DD`.
+- **`CHANGELOG.md`:** add a line when a user or a maintainer would notice the change. Sections in Keep a Changelog order (Added, Changed, Deprecated, Removed, Fixed, Security); each entry starts with **Plugin**, **Pipeline** or **Repo**; lines wrap at 80 columns.
+- **A pull request dates its own release.** Its entries go under a new heading `## [x.y.z] - YYYY-MM-DD`, dated the day it is opened. A push straight to `main` adds its entry to the last dated release, without a new version. "Unreleased" stays empty. The Release workflow, started by hand from `main`, publishes the version at the top of the changelog and creates its tag.
 - When behaviour changes, look for the sentence that describes it in `README.md`, `CONTRIBUTING.md` and `SECURITY.md`.
