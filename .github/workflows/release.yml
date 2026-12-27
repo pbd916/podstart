@@ -5,20 +5,8 @@ on:
   push:
     tags:
       - 'v*'
+  # By hand, from main: releases the version at the top of CHANGELOG.md.
   workflow_dispatch:
-    inputs:
-      bump:
-        description: Version bump from the latest vX.Y.Z tag
-        type: choice
-        default: patch
-        options:
-          - patch
-          - minor
-          - major
-      version:
-        description: Explicit X.Y.Z version (overrides bump when set)
-        type: string
-        required: false
 
 # Never cancel a release mid-flight; serialize concurrent triggers instead.
 concurrency:
@@ -38,86 +26,34 @@ jobs:
     outputs:
       tag: ${{ steps.prepare.outputs.tag }}
     steps:
-      # fetch-depth: 0 so workflow_dispatch sees every vX.Y.Z tag and go build
-      # stamps the release tag into the binary's build info.
+      # fetch-depth: 0 so that go build stamps the release tag into the binary's
+      # build info.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - id: prepare
-        name: Resolve version and prepare CHANGELOG.md
+        name: Resolve version
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
-          INPUT_BUMP: ${{ inputs.bump }}
-          INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$REF" != "refs/heads/main" ]; then
               echo "::error::Releases must be run from main (got ${REF})."
               exit 1
             fi
-            if [ -n "$INPUT_VERSION" ]; then
-              if [[ ! "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                echo "::error::Version '${INPUT_VERSION}' must match X.Y.Z."
-                exit 1
-              fi
-              version="$INPUT_VERSION"
-            else
-              latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !seen { print; seen = 1 }')
-              if [ -n "$latest" ]; then
-                IFS=. read -r major minor patch <<< "${latest#v}"
-              else
-                major=0
-                minor=0
-                patch=0
-              fi
-              case "$INPUT_BUMP" in
-                major)
-                  major=$((major + 1))
-                  minor=0
-                  patch=0
-                  ;;
-                minor)
-                  minor=$((minor + 1))
-                  patch=0
-                  ;;
-                patch)
-                  patch=$((patch + 1))
-                  ;;
-                *)
-                  echo "::error::Unknown bump '${INPUT_BUMP}'."
-                  exit 1
-                  ;;
-              esac
-              version="${major}.${minor}.${patch}"
+            version=$(sed -nE '/^## \[[0-9]/{s/^## \[([0-9]+\.[0-9]+\.[0-9]+)\] - .*/\1/p;q;}' CHANGELOG.md)
+            if [ -z "$version" ]; then
+              echo "::error file=CHANGELOG.md::The first version is not '## [X.Y.Z] - YYYY-MM-DD'."
+              exit 1
             fi
             tag="v${version}"
             if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
-              echo "::error::Tag ${tag} already exists."
+              echo "::error::${tag}, at the top of CHANGELOG.md, is already released."
               exit 1
             fi
-            today=$(date -u +%Y-%m-%d)
-            if ! awk -v heading="## [${version}] - ${today}" '
-              $0 == "## [Unreleased]" { in_unreleased = 1; print; next }
-              in_unreleased && /^## \[/ { if (!has_content) exit 1; in_unreleased = 0 }
-              in_unreleased {
-                if (!has_content) {
-                  if ($0 == "") next
-                  has_content = 1
-                  print ""
-                  print heading
-                  print ""
-                }
-              }
-              { print }
-              END { if (!has_content) exit 1 }
-            ' CHANGELOG.md > "$RUNNER_TEMP/CHANGELOG.md"; then
-              echo "::error file=CHANGELOG.md::Nothing under '## [Unreleased]' to release."
-              exit 1
-            fi
-            mv "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
           else
             tag="$REF_NAME"
             if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -160,21 +96,13 @@ jobs:
         run: |
           go vet ./...
           go test ./...
-      # Commit and tag locally before building so go build stamps the release
-      # tag into the binary's build info. The publish job pushes both, from a git
-      # bundle.
-      - name: Commit CHANGELOG.md and tag locally
+      # Only here, so that go build stamps the release tag into the binary's build
+      # info. The publish job creates the real one.
+      - name: Tag locally
         if: github.event_name == 'workflow_dispatch'
         env:
           TAG: ${{ steps.prepare.outputs.tag }}
-          VERSION: ${{ steps.prepare.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md
-          git commit -m "docs: release ${VERSION}"
-          git tag -a "$TAG" -m "Release ${TAG}"
-          git bundle create "$RUNNER_TEMP/release/release.bundle" "refs/tags/${TAG}" "^${GITHUB_SHA}"
+        run: git tag "$TAG"
       - name: Build archives and checksums
         env:
           VERSION: ${{ steps.prepare.outputs.version }}
@@ -220,45 +148,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
-      # The commit comes from a job that ran third-party code: it may change
-      # the changelog, on top of the commit this run started from, and no more.
-      - name: Check the release commit
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          TAG: ${{ needs.build.outputs.tag }}
-        run: |
-          git fetch "$RUNNER_TEMP/release/release.bundle" "refs/tags/${TAG}:refs/tags/${TAG}"
-          if [ "$(git rev-list --parents -n 1 "refs/tags/${TAG}")" != "$(git rev-parse "refs/tags/${TAG}^{commit}") ${GITHUB_SHA}" ] ||
-            [ "$(git diff --name-only "$GITHUB_SHA" "refs/tags/${TAG}")" != "CHANGELOG.md" ]; then
-            echo "::error::The release commit is not one change to CHANGELOG.md on top of ${GITHUB_SHA}."
-            exit 1
-          fi
       - name: Publish release
         env:
-          EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            askpass="$RUNNER_TEMP/git-askpass.sh"
-            cat <<'EOF' > "$askpass"
-          #!/bin/sh
-          printf '%s\n' "$GH_TOKEN"
-          EOF
-            chmod 700 "$askpass"
-            GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$askpass" \
-              git push --atomic "https://x-access-token@github.com/${REPOSITORY}.git" \
-              "refs/tags/${TAG}^{commit}:refs/heads/main" "refs/tags/${TAG}"
-            rm -f "$askpass"
-          fi
+          # Creates the tag on the commit that was tested, unless a push did.
           gh release create "$TAG" \
-            --verify-tag \
+            --target "$GITHUB_SHA" \
             --title "$TAG" \
             --notes-file "$RUNNER_TEMP/release/notes.md" \
             "$RUNNER_TEMP"/release/dist/*
