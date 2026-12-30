@@ -4,6 +4,11 @@ This is the source of podstart, a `kubectl` plugin written in Go that shows a po
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before a change, and [SECURITY.md](SECURITY.md) before one that touches what the plugin requests or prints.
 
+## When implementing
+
+- **Security is non-negotiable.** Treat every input, cluster response, terminal string, RBAC boundary, dependency, parser and workflow permission as hostile: fail closed, enforce least privilege, stay read-only, avoid implicit trust, and cover security invariants with tests before finishing. Never relax a check, a sanitization rule, a permission or a workflow boundary to make a change pass.
+- **Keep a running list of taste and design decisions.** Non-negotiable on every implementation task: while implementing, keep a running list of the taste and design decisions you run into that were not in the user's prompt, and output them at the end alongside the other options you considered for each one.
+
 ## Commits
 
 - **Conventional Commits, always:** `type(scope): subject`, lower case, imperative. Types: `feat`, `fix`, `docs`, `ci`, `build`, `refactor`, `test`, `chore`. A body when the reason is not obvious from the diff.
